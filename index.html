@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cek Resi</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#73a89a">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;color:#251f21;background:#fff}
+main{max-width:640px;margin:0 auto;padding:20px}
+h1{font-size:28px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}
+p.sub{color:#585254;margin:0 0 16px}
+label{display:block;font-size:13px;color:#585254;margin:12px 0 4px}
+input{width:100%;padding:12px;font-size:16px;border:1px solid #d6d3d4;border-radius:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:10px 14px;border:1px solid #d6d3d4;border-radius:6px;background:#fff;font-size:14px;min-height:44px}
+.chip.on{background:#73a89a;color:#fff;border-color:#73a89a}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+button,a.btn{min-height:44px;padding:10px 16px;border-radius:6px;border:1px solid #d6d3d4;background:#fff;font-size:15px;color:#251f21;text-decoration:none;display:inline-flex;align-items:center;cursor:pointer}
+button.primary{background:#251f21;color:#fff;border-color:#251f21}
+.box{background:#f4efec;border-radius:8px;padding:12px;margin:12px 0;font-size:14px}
+.err{background:#fdeceb}
+.step{border-left:2px solid #73a89a;padding:2px 0 2px 12px;margin:10px 0}
+.step b{display:block}.step small{color:#585254}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eae9ea}
+</style>
+</head>
+<body>
+<main>
+<h1>Cek Resi</h1>
+<p class="sub">Masukkan nomor resi, pilih ekspedisi, lalu cek statusnya.</p>
+<label for="awb">Nomor resi</label>
+<input id="awb" autocomplete="off" autocapitalize="characters" placeholder="contoh: JY1234567890">
+<label>Ekspedisi</label>
+<div class="chips" id="chips"></div>
+<div class="row">
+<button class="primary" id="go">Cek di sini</button>
+<a class="btn" id="official" target="_blank" rel="noopener">Buka situs resmi</a>
+<a class="btn" href="https://cekresi.com" target="_blank" rel="noopener">cekresi.com</a>
+<button id="save">Simpan resi</button>
+</div>
+<div id="msg"></div>
+<div id="out"></div>
+<h2>Resi tersimpan</h2>
+<div id="saved"></div>
+<h2>Pengaturan</h2>
+<p class="sub">"Cek di sini" memakai API BinderByte. Daftar gratis di binderbyte.com, buat API key, tempel di bawah. Key hanya disimpan di perangkat ini.</p>
+<label for="key">API key BinderByte</label>
+<input id="key" autocomplete="off">
+<div class="row"><a class="btn" href="https://binderbyte.com" target="_blank" rel="noopener">Daftar BinderByte</a></div>
+</main>
+<script>
+const C=[['jnt','J&T','https://jet.co.id/track'],['jne','JNE','https://www.jne.co.id/id/tracking/trace'],['sicepat','SiCepat','https://www.sicepat.com/checkAwb'],['spx','SPX (Shopee)','https://spx.co.id/track'],['anteraja','AnterAja','https://anteraja.id/tracking'],['pos','POS Indonesia','https://www.posindonesia.co.id/id/tracking'],['tiki','TIKI','https://tiki.id/id/tracking'],['lion','Lion Parcel','https://lionparcel.com/tracking'],['ninja','Ninja Xpress','https://www.ninjaxpress.co/id-id/tracking'],['sap','SAP Express','https://www.sapx.id/tracking']];
+let courier='jnt';
+const $=id=>document.getElementById(id);
+const store={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function guess(a){a=a.toUpperCase();if(/^(JY|JP|JD|JO|JT|JX)/.test(a))return'jnt';if(/^SPX/.test(a))return'spx';if(/^(TLJX|CGK|CM)/.test(a))return'jne';return null}
+function chips(){$('chips').innerHTML=C.map(c=>`<button class="chip ${c[0]===courier?'on':''}" data-c="${c[0]}">${esc(c[1])}</button>`).join('');
+ $('official').href=C.find(c=>c[0]===courier)[2];
+ document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{courier=b.dataset.c;chips()})}
+function renderSaved(){const s=store.get('list',[]);$('saved').innerHTML=s.length?s.map((x,i)=>`<div class="item"><span>${esc(x.awb)} <small>${esc(C.find(c=>c[0]===x.courier)[1])}</small></span><span><button data-ck="${i}">Cek</button> <button data-rm="${i}">Hapus</button></span></div>`).join(''):'<p class="sub">Belum ada.</p>';
+ document.querySelectorAll('[data-ck]').forEach(b=>b.onclick=()=>{const x=s[b.dataset.ck];$('awb').value=x.awb;courier=x.courier;chips();check()});
+ document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{s.splice(b.dataset.rm,1);store.set('list',s);renderSaved()})}
+async function check(){
+ const a=$('awb').value.trim().replace(/\s+/g,''),k=$('key').value.trim();$('out').innerHTML='';$('msg').innerHTML='';
+ const err=t=>$('msg').innerHTML=`<div class="box err">${esc(t)}</div>`;
+ if(!a)return err('Isi nomor resi dulu.');
+ if(!k)return err('Cek di sini butuh API key BinderByte (gratis). Isi di bagian Pengaturan, atau pakai "Buka situs resmi".');
+ $('go').disabled=true;$('go').textContent='Mengecek…';
+ try{const r=await fetch(`https://api.binderbyte.com/v1/track?api_key=${encodeURIComponent(k)}&courier=${courier}&awb=${encodeURIComponent(a)}`);const j=await r.json();
+  if(j.status!==200)err(`BinderByte: ${j.message||'gagal'} (kode ${j.status})`);
+  else{const h=(j.data.history||[]).slice().reverse();$('out').innerHTML=`<div class="box"><b>${esc(j.data.summary?.status||'Tidak diketahui')}</b></div>`+h.map(x=>`<div class="step"><b>${esc(x.desc||'')}</b><small>${esc([x.date,x.location].filter(Boolean).join(' · '))}</small></div>`).join('')}
+ }catch(e){err('Tidak bisa menghubungi BinderByte dari browser ini. Pakai "Buka situs resmi" atau cekresi.com.')}
+ $('go').disabled=false;$('go').textContent='Cek di sini'}
+$('awb').oninput=e=>{const g=guess(e.target.value);if(g){courier=g;chips()}};
+$('go').onclick=check;
+$('save').onclick=()=>{const a=$('awb').value.trim().replace(/\s+/g,'');if(!a)return;const s=store.get('list',[]);if(!s.some(x=>x.awb===a)){s.push({awb:a,courier});store.set('list',s);renderSaved()}};
+$('key').value=store.get('key','');$('key').oninput=e=>store.set('key',e.target.value);
+chips();renderSaved();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
